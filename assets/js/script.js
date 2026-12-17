@@ -157,7 +157,7 @@ if (admissionForm) {
             // Get server response
             const result = await response.json();
 
-            console.log("Server response:", result);
+
 
             // Check HTTP status
             if (!response.ok) {
@@ -177,7 +177,7 @@ if (admissionForm) {
                 result.application_id ||
                 result.id;
 
-            if (result.success && applicationId) {
+            if (result.success && applicationId && result.receiptToken) {
 
                 if (formMessage) {
 
@@ -188,23 +188,11 @@ if (admissionForm) {
                     formMessage.style.color = "green";
                 }
 
-                // Save information for receipt
-                localStorage.setItem(
-                    "applicationData",
-                    JSON.stringify({
-                        ...formData,
-                        applicationId: applicationId
-                    })
-                );
-
-                // Open receipt
-                setTimeout(function () {
-
-                    window.location.href =
-                        "receipt.html?id=" +
-                        applicationId;
-
-                }, 1000);
+                // The private link lets the family open its own receipt again.
+                const receipt = new URL("receipt.html", window.location.href);
+                receipt.searchParams.set("id", applicationId);
+                receipt.hash = result.receiptToken;
+                window.location.assign(receipt.href);
 
             } else {
 

@@ -629,7 +629,7 @@
 
     <div class="status">
 
-        ✓ APPLICATION RECEIVED SUCCESSFULLY
+        Loading receipt…
 
     </div>
 
@@ -737,9 +737,13 @@
         urlParams.get("id");
 
 
-    if (!applicationId) {
+    const token = window.location.hash.slice(1);
+    const receiptStatus = document.querySelector(".status");
+    const printButton = document.querySelector(".print-btn");
+    printButton.disabled = true;
+    if (!applicationId || !/^[a-f0-9]{64}$/.test(token)) {
 
-        alert("No application ID was provided.");
+        receiptStatus.textContent = "Open the private receipt link issued after submission.";
 
     } else {
 
@@ -748,7 +752,9 @@
         // GET APPLICATION FROM DATABASE
         // ==========================================
 
-        fetch(`/api/admissions/${applicationId}`)
+        fetch(`/api/admissions/${encodeURIComponent(applicationId)}`, {
+            headers: { Authorization: `Bearer ${token}` }
+        })
 
             .then(response => {
 
@@ -779,6 +785,8 @@
                 }
 
 
+                receiptStatus.textContent = "✓ APPLICATION RECEIVED SUCCESSFULLY";
+                printButton.disabled = false;
                 const application =
                     data.application;
 
@@ -915,9 +923,7 @@
                     error
                 );
 
-                alert(
-                    "Unable to load application information."
-                );
+                receiptStatus.textContent = "Unable to load this receipt. Check your private link and try again.";
 
             });
 

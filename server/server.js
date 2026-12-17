@@ -1,54 +1,58 @@
+const crypto = require("node:crypto");
+const path = require("node:path");
 const express = require("express");
 const mysql = require("mysql2");
-const cors = require("cors");
 require("dotenv").config();
 
 const app = express();
+const root = path.resolve(__dirname, "..");
+const hosted = process.env.NODE_ENV === "production" || Boolean(process.env.RENDER);
+if (hosted) {
+    for (const key of ["DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME", "RECEIPT_SECRET"]) {
+        if (!process.env[key]) throw new Error(`Missing hosting setting: ${key}`);
+    }
+    if (Buffer.byteLength(process.env.RECEIPT_SECRET) < 32) {
+        throw new Error("Use at least 32 random bytes for RECEIPT_SECRET.");
+    }
+}
 
-// Middleware
-app.use(cors());
-app.use(express.json());
-
-app.use(express.static(__dirname + "/.."));
-
-// MySQL connection
-const db = mysql.createConnection({
-    host: "127.0.0.1",
-    port: 3307,
-    user: "root",
+const certificate = process.env.DB_CA_CERT?.trim().replace(/\\n/g, "\n");
+const db = mysql.createPool({
+    host: process.env.DB_HOST || "127.0.0.1",
+    port: Number(process.env.DB_PORT || 3307),
+    user: process.env.DB_USER || "root",
     password: process.env.DB_PASSWORD,
-    database: "excellence_school"
+    database: process.env.DB_NAME || "excellence_school",
+    ssl: (hosted || certificate) ? { rejectUnauthorized: true, verifyIdentity: true, ca: certificate || undefined } : undefined,
+    dateStrings: ["DATE"],
+    connectionLimit: 4
 });
 
-// Make database available to routes
-app.use((req, res, next) => {
+app.disable("x-powered-by");
+app.use(express.json({ limit: "16kb" }));
+app.locals.receiptSecret = process.env.RECEIPT_SECRET || crypto.randomBytes(32);
+app.use("/api/admissions", (req, res, next) => {
+    res.set("Cache-Control", "no-store");
     req.db = db;
     next();
+}, require("./routes/admissions"));
+
+app.get("/healthz", (req, res) => {
+    db.query("SELECT id FROM admissions LIMIT 1", error => {
+        res.status(error ? 503 : 200).send(error ? "Database unavailable" : "OK");
+    });
 });
 
-// Admissions route
-const admissionsRoutes = require("./routes/admissions");
-app.use("/api/admissions", admissionsRoutes);
+for (const directory of ["assets", "images"]) {
+    app.use("/" + directory, express.static(path.join(root, directory)));
+}
+const pages = ["index", "about", "academics", "admissions", "contact", "gallery", "news", "receipt", "staff"];
+app.get("/", (req, res) => res.sendFile("index.html", { root }));
+for (const page of pages) {
+    app.get("/" + page + ".html", (req, res) => res.sendFile(page + ".html", { root }));
+}
 
-// Test route
-app.get("/", (req, res) => {
-    res.send("Excellence School Backend is Running!");
-});
-
-// Connect to MySQL
-db.connect((err) => {
-    if (err) {
-        console.log("❌ MySQL connection failed:");
-        console.log(err.message);
-        return;
-    }
-
-    console.log("✅ Connected to Excellence School database");
-});
-
-// Start server
-const PORT = 3000;
-
-app.listen(PORT, () => {
-    console.log(`🚀 Server running at http://localhost:${PORT}`);
+const port = Number(process.env.PORT || 3000);
+app.listen(port, hosted ? "0.0.0.0" : undefined, () => {
+    console.log(`Excellence School listening on port ${port}`);
 });
