@@ -37,8 +37,18 @@ app.use("/api/admissions", (req, res, next) => {
     next();
 }, require("./routes/admissions"));
 
+let lastDatabaseStatus;
 app.get("/healthz", (req, res) => {
     db.query("SELECT id FROM admissions LIMIT 1", error => {
+        const status = error ? (error.code || "UNKNOWN_DATABASE_ERROR") : "OK";
+        if (status !== lastDatabaseStatus) {
+            if (error) {
+                console.error("Admissions database health check failed:", status);
+            } else {
+                console.info("Admissions database health check passed.");
+            }
+            lastDatabaseStatus = status;
+        }
         res.status(error ? 503 : 200).send(error ? "Database unavailable" : "OK");
     });
 });
